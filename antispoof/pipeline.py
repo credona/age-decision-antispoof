@@ -15,6 +15,10 @@ from antispoof.domain.heuristics import (
     TextureHeuristicAnalyzer,
 )
 from antispoof.domain.result.antispoof_result import AntiSpoofResult
+from antispoof.domain.science import (
+    NullScientificObserver,
+    ScientificObserverPort,
+)
 from antispoof.domain.scoring.policy import (
     AntispoofScoringPolicy,
     default_antispoof_scoring_policy,
@@ -36,6 +40,7 @@ class AntiSpoofPipeline:
         screen_weight: float | None = None,
         scoring_policy: AntispoofScoringPolicy | None = None,
         calibration_policy: RuntimeCalibrationPolicy | None = None,
+        scientific_observer: ScientificObserverPort | None = None,
     ):
         base_policy = scoring_policy or default_antispoof_scoring_policy()
 
@@ -58,6 +63,7 @@ class AntiSpoofPipeline:
         self.texture_weight = self.scoring_policy.texture_weight
         self.screen_weight = self.scoring_policy.screen_weight
         self.calibration_applier = AntispoofCalibrationApplier(calibration_policy)
+        self.scientific_observer = scientific_observer or NullScientificObserver()
 
         self.session = AntiSpoofModelLoader().load()
         self.input_name = self.session.get_inputs()[0].name
@@ -111,6 +117,18 @@ class AntiSpoofPipeline:
 
         base_final_score = calibrate_signal_quality(raw_final_score)
         base_cred_antispoof_score = compute_cred_antispoof_score(base_final_score)
+
+        self.scientific_observer.observe_antispoof_inference(
+            raw_model_scores=tuple(float(value) for value in raw_scores),
+            model_real_score=model_real_score,
+            spoof_score=spoof_score,
+            texture_score=texture_score,
+            screen_score=screen_score,
+            raw_final_score=float(raw_final_score),
+            base_final_score=float(base_final_score),
+            base_cred_antispoof_score=float(base_cred_antispoof_score),
+        )
+
         calibrated_signal = self.calibration_applier.apply(
             final_score=base_final_score,
             cred_antispoof_score=base_cred_antispoof_score,
